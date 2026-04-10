@@ -14,6 +14,12 @@ import {
   TRACE_TO_OBSERVATIONS_INTERVAL,
   queryClickhouse,
 } from "../repositories";
+import { useElasticsearch } from "../repositories/data-source";
+import {
+  getSessionsTableCountES,
+  getSessionsTableES,
+  getSessionsWithMetricsES,
+} from "./sessions-ui-table-service-es";
 
 export type SessionDataReturnType = {
   session_id: string;
@@ -48,6 +54,10 @@ export const getSessionsTableCount = async (props: {
   limit?: number;
   page?: number;
 }) => {
+  if (useElasticsearch()) {
+    return getSessionsTableCountES(props);
+  }
+
   const rows = await getSessionsTableGeneric<{ count: string }>({
     select: "count",
     projectId: props.projectId,
@@ -68,6 +78,10 @@ export const getSessionsTable = async (props: {
   limit?: number;
   page?: number;
 }) => {
+  if (useElasticsearch()) {
+    return getSessionsTableES(props);
+  }
+
   const rows = await getSessionsTableGeneric<SessionDataReturnType>({
     select: "rows",
     projectId: props.projectId,
@@ -92,6 +106,10 @@ export const getSessionsWithMetrics = async (props: {
   page?: number;
   clickhouseConfigs?: ClickHouseClientConfigOptions | undefined;
 }) => {
+  if (useElasticsearch()) {
+    return getSessionsWithMetricsES(props);
+  }
+
   const rows = await getSessionsTableGeneric<SessionWithMetricsReturnType>({
     select: "metrics",
     projectId: props.projectId,

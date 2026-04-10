@@ -47,6 +47,17 @@ import { ObservationType } from "../../domain";
 import { recordDistribution } from "../instrumentation";
 import { DEFAULT_RENDERING_PROPS, RenderingProps } from "../utils/rendering";
 import { shouldSkipObservationsFinal } from "../queries/clickhouse-sql/query-options";
+import { useElasticsearch } from "./data-source";
+import {
+  getObservationByIdES,
+  getObservationsByIdES,
+  getObservationsForTraceES,
+  getObservationsTableCountES,
+  getObservationsGroupedByModelES,
+  getObservationsGroupedByNameES,
+  getObservationsGroupedByPromptNameES,
+  getCostForTracesES,
+} from "./observations-es";
 
 /**
  * Checks if observation exists in clickhouse.
@@ -135,6 +146,10 @@ export type GetObservationsForTraceOpts<IncludeIO extends boolean> = {
 export const getObservationsForTrace = async <IncludeIO extends boolean>(
   opts: GetObservationsForTraceOpts<IncludeIO>,
 ) => {
+  if (useElasticsearch()) {
+    return getObservationsForTraceES(opts);
+  }
+
   const {
     traceId,
     projectId,
@@ -346,6 +361,10 @@ export const getObservationById = async ({
   renderingProps?: RenderingProps;
   preferredClickhouseService?: PreferredClickhouseService;
 }) => {
+  if (useElasticsearch()) {
+    return getObservationByIdES({ id, projectId, fetchWithInputOutput });
+  }
+
   const records = await getObservationByIdInternal({
     id,
     projectId,
@@ -389,6 +408,10 @@ export const getObservationsById = async (
   projectId: string,
   fetchWithInputOutput: boolean = false,
 ) => {
+  if (useElasticsearch()) {
+    return getObservationsByIdES(ids, projectId, fetchWithInputOutput);
+  }
+
   const query = `
   SELECT
     id,
@@ -546,6 +569,10 @@ export type ObservationsTableQueryResult = ObservationRecordReadType & {
 export const getObservationsTableCount = async (
   opts: ObservationTableQuery,
 ) => {
+  if (useElasticsearch()) {
+    return getObservationsTableCountES(opts);
+  }
+
   const count = await getObservationsTableInternal<{
     count: string;
   }>({
@@ -870,6 +897,10 @@ export const getObservationsGroupedByModel = async (
   projectId: string,
   filter: FilterState,
 ) => {
+  if (useElasticsearch()) {
+    return getObservationsGroupedByModelES(projectId, filter);
+  }
+
   const observationsFilter = new FilterList([
     new StringFilter({
       clickhouseTable: "observations",
@@ -975,6 +1006,10 @@ export const getObservationsGroupedByName = async (
   filter: FilterState,
   type: ObservationType | null = "GENERATION",
 ) => {
+  if (useElasticsearch()) {
+    return getObservationsGroupedByNameES(projectId, filter, type);
+  }
+
   const observationsFilter = new FilterList([
     new StringFilter({
       clickhouseTable: "observations",
@@ -1128,6 +1163,10 @@ export const getObservationsGroupedByPromptName = async (
   projectId: string,
   filter: FilterState,
 ) => {
+  if (useElasticsearch()) {
+    return getObservationsGroupedByPromptNameES(projectId, filter);
+  }
+
   const observationsFilter = new FilterList([
     new StringFilter({
       clickhouseTable: "observations",
@@ -1203,6 +1242,10 @@ export const getCostForTraces = async (
   timestamp: Date,
   traceIds: string[],
 ) => {
+  if (useElasticsearch()) {
+    return getCostForTracesES(projectId, timestamp, traceIds);
+  }
+
   // Wrapping the query in a CTE allows us to skip FINAL which allows Clickhouse to use skip indexes.
   const query = `
     WITH selected_observations AS (

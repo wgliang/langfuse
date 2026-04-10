@@ -9,6 +9,10 @@ import {
   queryClickhouse,
   traceException,
 } from "@langfuse/shared/src/server";
+import { useElasticsearch } from "@langfuse/shared/src/server/repositories/data-source";
+import { esClient } from "@langfuse/shared/src/server/elasticsearch/client";
+import { ElasticsearchIndexNames } from "@langfuse/shared/src/server/elasticsearch/index-names";
+import { searchES } from "@langfuse/shared/src/server/elasticsearch/repository-base";
 import { type NextApiRequest, type NextApiResponse } from "next";
 
 export default async function handler(
@@ -35,59 +39,114 @@ export default async function handler(
       });
     }
 
+    // --- Data store health check (ClickHouse or Elasticsearch) ---
     try {
       if (failIfNoRecentEvents) {
-        const now = new Date();
-        const traces = await measureAndReturn({
-          operationName: "healthCheckTraces",
-          projectId: "__CROSS_PROJECT__",
-          input: {
-            now: convertDateToClickhouseDateTime(now),
-          },
-          fn: async (input: { now: string }) => {
-            return queryClickhouse<{ id: string }>({
-              query: `
-                SELECT id
-                FROM traces
-                WHERE timestamp <= {now: DateTime64(3)}
-                AND timestamp >= {now: DateTime64(3)} - INTERVAL 3 MINUTE
-                LIMIT 1
-              `,
-              params: input,
-              tags: {
-                feature: "health-check",
-                type: "trace",
-              },
+        if (useElasticsearch()) {
+          // ES health: ping + check recent docs
+          const client = esClient();
+          const ping = await client.ping();
+          if (!ping) {
+            return res.status(503).json({
+              status: "Elasticsearch not available",
+              version: VERSION.replace("v", ""),
             });
-          },
-        });
-        const observations = await queryClickhouse({
-          query: `
-            SELECT id
-            FROM observations
-            WHERE start_time <= {now: DateTime64(3)}
-            AND start_time >= {now: DateTime64(3)} - INTERVAL 3 MINUTE
-            LIMIT 1
-          `,
-          params: {
-            now: convertDateToClickhouseDateTime(now),
-          },
-          tags: {
-            feature: "health-check",
-            type: "observation",
-          },
-        });
-        if (traces.length === 0 || observations.length === 0) {
-          return res.status(503).json({
-            status: `No ${
-              traces.length === 0
-                ? "traces"
-                : observations.length === 0
-                  ? "observations"
-                  : "<should not happen>"
-            } within the last 3 minutes`,
-            version: VERSION.replace("v", ""),
+          }
+
+          const now = new Date();
+          const threeMinutesAgo = new Date(now.getTime() - 3 * 60 * 1000);
+
+          const traces = await searchES<{ id: string }>({
+            index: ElasticsearchIndexNames.traces,
+            body: {
+              query: {
+                bool: {
+                  filter: [
+                    { range: { timestamp: { gte: threeMinutesAgo.toISOString(), lte: now.toISOString() } } },
+                  ],
+                },
+              },
+            },
+            size: 1,
           });
+          const observations = await searchES<{ id: string }>({
+            index: ElasticsearchIndexNames.observations,
+            body: {
+              query: {
+                bool: {
+                  filter: [
+                    { range: { start_time: { gte: threeMinutesAgo.toISOString(), lte: now.toISOString() } } },
+                  ],
+                },
+              },
+            },
+            size: 1,
+          });
+
+          if (traces.length === 0 || observations.length === 0) {
+            return res.status(503).json({
+              status: `No ${
+                traces.length === 0
+                  ? "traces"
+                  : "observations"
+              } within the last 3 minutes (Elasticsearch)`,
+              version: VERSION.replace("v", ""),
+            });
+          }
+        } else {
+          // ClickHouse health (original logic)
+          const now = new Date();
+          const traces = await measureAndReturn({
+            operationName: "healthCheckTraces",
+            projectId: "__CROSS_PROJECT__",
+            input: {
+              now: convertDateToClickhouseDateTime(now),
+            },
+            fn: async (input: { now: string }) => {
+              return queryClickhouse<{ id: string }>({
+                query: `
+                  SELECT id
+                  FROM traces
+                  WHERE timestamp <= {now: DateTime64(3)}
+                  AND timestamp >= {now: DateTime64(3)} - INTERVAL 3 MINUTE
+                  LIMIT 1
+                `,
+                params: input,
+                tags: {
+                  feature: "health-check",
+                  type: "trace",
+                },
+              });
+            },
+          });
+          const observations = await queryClickhouse({
+            query: `
+              SELECT id
+              FROM observations
+              WHERE start_time <= {now: DateTime64(3)}
+              AND start_time >= {now: DateTime64(3)} - INTERVAL 3 MINUTE
+              LIMIT 1
+            `,
+            params: {
+              now: convertDateToClickhouseDateTime(now),
+            },
+            tags: {
+              feature: "health-check",
+              type: "observation",
+            },
+          });
+          if (traces.length === 0 || observations.length === 0) {
+            return res.status(503).json({
+              status: `No ${
+                traces.length === 0
+                  ? "traces"
+                  : observations.length === 0
+                    ? "observations"
+                    : "<should not happen>"
+              } within the last 3 minutes`,
+              version: VERSION.replace("v", ""),
+            });
+          }
         }
       }
     } catch (e) {
@@ -109,5 +168,6 @@ export default async function handler(
   return res.status(200).json({
     status: "OK",
     version: VERSION.replace("v", ""),
+    dataSource: useElasticsearch() ? "elasticsearch" : "clickhouse",
   });
 }

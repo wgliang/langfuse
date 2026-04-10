@@ -121,6 +121,10 @@ export const generateObservationsForPublicApi = async (props: QueryType) => {
 };
 
 export const getObservationsCountForPublicApi = async (props: QueryType) => {
+  if (useElasticsearch()) {
+    return getObservationsCountForPublicApiES(props);
+  }
+
   const chFilter = generateFilter(props);
   const filter = chFilter.apply();
   const traceFilter = chFilter.find((f) => f.clickhouseTable === "traces");

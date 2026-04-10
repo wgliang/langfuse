@@ -21,3 +21,4 @@ export * from "./dataset-items";
 export * from "./comments";
 export * from "./experiments";
 export * from "./job-executions";
+export * from "./data-source";

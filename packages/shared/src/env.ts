@@ -84,6 +84,15 @@ const EnvSchema = z.object({
     .enum(["sync", "async", "auto"])
     .default("auto"),
 
+  // Elasticsearch Configuration
+  ELASTICSEARCH_URL: z.string().url().optional(),
+  ELASTICSEARCH_USERNAME: z.string().optional(),
+  ELASTICSEARCH_PASSWORD: z.string().optional(),
+  ELASTICSEARCH_INDEX_PREFIX: z.string().default("langfuse_"),
+  LANGFUSE_READ_DATA_SOURCE: z
+    .enum(["clickhouse", "elasticsearch"])
+    .default("clickhouse"),
+
   LANGFUSE_INGESTION_QUEUE_DELAY_MS: z.coerce
     .number()
     .nonnegative()

@@ -11,6 +11,12 @@ import {
   OBSERVATIONS_TO_TRACE_INTERVAL,
   SCORE_TO_TRACE_OBSERVATIONS_INTERVAL,
 } from "./constants";
+import { useElasticsearch } from "./data-source";
+import {
+  getScoreAggregateES,
+  getObservationCostByTypeByTimeES,
+  getObservationUsageByTypeByTimeES,
+} from "./dashboards-es";
 
 export type DateTrunc = "month" | "week" | "day" | "hour" | "minute";
 
@@ -38,6 +44,10 @@ export const getScoreAggregate = async (
   projectId: string,
   filter: FilterState,
 ) => {
+  if (useElasticsearch()) {
+    return getScoreAggregateES(projectId, filter);
+  }
+
   const { envFilter, remainingFilters } =
     extractEnvironmentFilterFromFilters(filter);
   const environmentFilter = new FilterList(
@@ -105,6 +115,10 @@ export const getObservationCostByTypeByTime = async (
   projectId: string,
   filter: FilterState,
 ) => {
+  if (useElasticsearch()) {
+    return getObservationCostByTypeByTimeES(projectId, filter);
+  }
+
   const { envFilter, remainingFilters } =
     extractEnvironmentFilterFromFilters(filter);
   const environmentFilter = new FilterList(
@@ -203,6 +217,10 @@ export const getObservationUsageByTypeByTime = async (
   projectId: string,
   filter: FilterState,
 ) => {
+  if (useElasticsearch()) {
+    return getObservationUsageByTypeByTimeES(projectId, filter);
+  }
+
   const { envFilter, remainingFilters } =
     extractEnvironmentFilterFromFilters(filter);
   const environmentFilter = new FilterList(

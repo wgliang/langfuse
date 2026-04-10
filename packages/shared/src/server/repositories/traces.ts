@@ -38,6 +38,17 @@ import { DEFAULT_RENDERING_PROPS, RenderingProps } from "../utils/rendering";
 import { logger } from "../logger";
 import { traceException } from "../instrumentation";
 import { prisma } from "../../db";
+import { useElasticsearch } from "./data-source";
+import {
+  getTraceByIdES,
+  getTracesByIdsES,
+  getTracesBySessionIdES,
+  hasAnyTraceES,
+  getTracesGroupedByNameES,
+  getTracesGroupedByTagsES,
+  getTracesGroupedByUsersES,
+  getTracesGroupedBySessionIdES,
+} from "./traces-es";
 
 /**
  * Checks if trace exists in clickhouse.
@@ -219,6 +230,10 @@ export const getTracesByIds = async (
   timestamp?: Date,
   clickhouseConfigs?: ClickHouseClientConfigOptions | undefined,
 ) => {
+  if (useElasticsearch()) {
+    return getTracesByIdsES(traceIds, projectId, timestamp, clickhouseConfigs);
+  }
+
   const records = await measureAndReturn({
     operationName: "getTracesByIds",
     projectId,
@@ -268,6 +283,10 @@ export const getTracesBySessionId = async (
   sessionIds: string[],
   timestamp?: Date,
 ) => {
+  if (useElasticsearch()) {
+    return getTracesBySessionIdES(projectId, sessionIds, timestamp);
+  }
+
   const records = await measureAndReturn({
     operationName: "getTracesBySessionId",
     projectId,
@@ -321,6 +340,10 @@ export const getTracesBySessionId = async (
 };
 
 export const hasAnyTrace = async (projectId: string) => {
+  if (useElasticsearch()) {
+    return hasAnyTraceES(projectId);
+  }
+
   // Check PostgreSQL flag first — once set, it's never reverted
   try {
     const project = await prisma.project.findUnique({
@@ -677,6 +700,10 @@ export const getTracesGroupedBySessionId = async (
   columns?: UiColumnMappings,
   columnDefinitions?: ColumnDefinition[],
 ) => {
+  if (useElasticsearch()) {
+    return getTracesGroupedBySessionIdES(projectId, filter, searchQuery, limit, offset, columns, columnDefinitions);
+  }
+
   const { tracesFilter } = getProjectIdDefaultFilter(projectId, {
     tracesPrefix: "t",
   });
@@ -751,6 +778,10 @@ export const getTracesGroupedByUsers = async (
   columns?: UiColumnMappings,
   columnDefinitions?: ColumnDefinition[],
 ) => {
+  if (useElasticsearch()) {
+    return getTracesGroupedByUsersES(projectId, filter, searchQuery, limit, offset, columns, columnDefinitions);
+  }
+
   const { tracesFilter } = getProjectIdDefaultFilter(projectId, {
     tracesPrefix: "t",
   });
@@ -824,6 +855,10 @@ export type GroupedTracesQueryProp = {
 };
 
 export const getTracesGroupedByTags = async (props: GroupedTracesQueryProp) => {
+  if (useElasticsearch()) {
+    return getTracesGroupedByTagsES(props);
+  }
+
   const { projectId, filter, columns, columnDefinitions } = props;
 
   const chFilter = createFilterFromFilterState(
