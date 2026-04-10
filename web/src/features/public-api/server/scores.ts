@@ -8,6 +8,7 @@ import {
   queryClickhouse,
   measureAndReturn,
   scoresTableUiColumnDefinitions,
+  useElasticsearch,
 } from "@langfuse/shared/src/server";
 import {
   removeObjectKeys,
@@ -17,6 +18,10 @@ import {
   type ScoreDomain,
   type FilterState,
 } from "@langfuse/shared";
+import {
+  _handleGenerateScoresForPublicApiES,
+  _handleGetScoresCountForPublicApiES,
+} from "./scores-es";
 
 type ScoreApiResult = Omit<ScoreDomain, "longStringValue"> & {
   stringValue?: string | null;
@@ -234,6 +239,10 @@ export const _handleGetScoresCountForPublicApi = async ({
   scoreScope: "traces_only" | "all";
   scoreDataTypes?: readonly ScoreDataTypeType[];
 }) => {
+  if (useElasticsearch()) {
+    return _handleGetScoresCountForPublicApiES({ props, scoreScope, scoreDataTypes });
+  }
+
   const { scoresFilter, tracesFilter } = generateScoreFilter(
     props,
     scoreDataTypes,

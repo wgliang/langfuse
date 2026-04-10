@@ -1,1 +1,1 @@
-export default ["worker"];
+export default ["worker", "packages/shared"];

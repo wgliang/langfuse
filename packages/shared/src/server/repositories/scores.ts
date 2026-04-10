@@ -52,6 +52,19 @@ import {
   eventsExperiments,
 } from "../queries/clickhouse-sql/query-fragments";
 import { scoresTableCols } from "../../tableDefinitions/scoresTable";
+import { useElasticsearch } from "./data-source";
+import {
+  getScoreByIdES,
+  getScoresByIdsES,
+  getScoresForTracesES,
+  getScoresForObservationsES,
+  getScoresForSessionsES,
+  getScoresUiCountES,
+  getScoresGroupedByNameSourceTypeES,
+  getNumericScoresGroupedByNameES,
+  getCategoricalScoresGroupedByNameES,
+  searchExistingAnnotationScoreES,
+} from "./scores-es";
 
 export const searchExistingAnnotationScore = async (
   projectId: string,
@@ -62,6 +75,18 @@ export const searchExistingAnnotationScore = async (
   configId: string | undefined,
   dataType: ScoreDataTypeType,
 ) => {
+  if (useElasticsearch()) {
+    return searchExistingAnnotationScoreES(
+      projectId,
+      observationId,
+      traceId,
+      sessionId,
+      name,
+      configId,
+      dataType,
+    );
+  }
+
   if (!name && !configId) {
     throw new Error("Either name or configId (or both) must be provided.");
   }
@@ -115,6 +140,10 @@ export const getScoreById = async ({
   scoreId: string;
   source?: ScoreSourceType;
 }): Promise<ScoreDomain | undefined> => {
+  if (useElasticsearch()) {
+    return getScoreByIdES({ projectId, scoreId, source });
+  }
+
   return _handleGetScoreById({
     projectId,
     scoreId,
@@ -128,6 +157,10 @@ export const getScoresByIds = async (
   scoreId: string[],
   source?: ScoreSourceType,
 ): Promise<ScoreDomain[]> => {
+  if (useElasticsearch()) {
+    return getScoresByIdsES(projectId, scoreId, source);
+  }
+
   return _handleGetScoresByIds({
     projectId,
     scoreId,
@@ -220,6 +253,10 @@ export const getScoresForSessions = async <
 >(
   props: GetScoresForSessionsProps<ExcludeMetadata, IncludeHasMetadata>,
 ) => {
+  if (useElasticsearch()) {
+    return getScoresForSessionsES(props);
+  }
+
   const {
     projectId,
     sessionIds,
@@ -495,6 +532,10 @@ const getScoresForTracesInternal = async <
     dataTypes?: DataTypes;
   },
 ) => {
+  if (useElasticsearch()) {
+    return getScoresForTracesES(props);
+  }
+
   const {
     projectId,
     traceIds,
@@ -631,6 +672,10 @@ export const getScoresForObservations = async <
 >(
   props: GetScoresForObservationsProps<ExcludeMetadata, IncludeHasMetadata>,
 ) => {
+  if (useElasticsearch()) {
+    return getScoresForObservationsES(props);
+  }
+
   const {
     projectId,
     observationIds,
@@ -728,6 +773,15 @@ export const getScoresGroupedByNameSourceType = async ({
   fromTimestamp?: Date;
   toTimestamp?: Date;
 }) => {
+  if (useElasticsearch()) {
+    return getScoresGroupedByNameSourceTypeES({
+      projectId,
+      filter,
+      fromTimestamp,
+      toTimestamp,
+    });
+  }
+
   const scoresFilter = new FilterList();
   scoresFilter.push(
     ...createFilterFromFilterState(
@@ -842,6 +896,10 @@ export const getNumericScoresGroupedByName = async (
   projectId: string,
   filter?: FilterState,
 ) => {
+  if (useElasticsearch()) {
+    return getNumericScoresGroupedByNameES(projectId, filter);
+  }
+
   // Despite the historical name of some callers, this accepts any score-table
   // compatible filter. Trace tables use this to scope discovery to scores that
   // roll up into trace aggregates, not just direct trace-level scores.
@@ -893,6 +951,46 @@ export const getCategoricalScoresGroupedByName = async (
   projectId: string,
   filter?: FilterState,
 ) => {
+  if (useElasticsearch()) {
+    const esResults = await getCategoricalScoresGroupedByNameES(
+      projectId,
+      filter,
+    );
+
+    // Enrich with score config categories (same as CH path)
+    const scoreNames = esResults.map((row) => row.label);
+    const scoreConfigs =
+      scoreNames.length > 0
+        ? await prisma.scoreConfig.findMany({
+            where: {
+              projectId,
+              name: { in: scoreNames },
+              dataType: "CATEGORICAL",
+              isArchived: false,
+            },
+            select: { name: true, categories: true },
+          })
+        : [];
+
+    const configMap = new Map(
+      scoreConfigs.map((config) => [config.name, config.categories]),
+    );
+
+    return esResults.map((row) => {
+      const configCategories = configMap.get(row.label);
+      if (configCategories && Array.isArray(configCategories)) {
+        const allPossibleValues = (
+          configCategories as Array<{ label: string; value: number }>
+        ).map((category) => category.label);
+        const mergedValues = Array.from(
+          new Set([...row.values, ...allPossibleValues]),
+        );
+        return { ...row, values: mergedValues };
+      }
+      return row;
+    });
+  }
+
   // Mirrors `getNumericScoresGroupedByName`: callers can provide any score
   // scope filters, not just timestamp predicates.
   const chFilter = filter
@@ -997,6 +1095,10 @@ export const getScoresUiCount = async (props: {
   limit?: number;
   offset?: number;
 }) => {
+  if (useElasticsearch()) {
+    return getScoresUiCountES(props);
+  }
+
   const rows = await getScoresUiGeneric<{ count: string }>({
     select: "count",
     excludeMetadata: true,

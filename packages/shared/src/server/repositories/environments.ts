@@ -1,5 +1,7 @@
 import { LISTABLE_SCORE_TYPES } from "../../domain/scores";
 import { queryClickhouse } from "./clickhouse";
+import { useElasticsearch } from "./data-source";
+import { getEnvironmentsForProjectES } from "./environments-es";
 
 export type EnvironmentFilterProps = {
   projectId: string;
@@ -9,6 +11,10 @@ export type EnvironmentFilterProps = {
 export const getEnvironmentsForProject = async (
   props: EnvironmentFilterProps,
 ): Promise<{ environment: string }[]> => {
+  if (useElasticsearch()) {
+    return getEnvironmentsForProjectES(props);
+  }
+
   const { projectId, fromTimestamp } = props;
 
   const query = `

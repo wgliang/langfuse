@@ -28,6 +28,13 @@ import { TracingSearchType } from "../../interfaces/search";
 import { ObservationLevelType, TraceDomain } from "../../domain";
 import { ClickHouseClientConfigOptions } from "@clickhouse/client";
 import { shouldSkipObservationsFinal } from "../queries/clickhouse-sql/query-options";
+import { useElasticsearch } from "../repositories/data-source";
+import {
+  getTracesTableCountES,
+  getTracesTableMetricsES,
+  getTracesTableES,
+  getTraceIdentifiersES,
+} from "./traces-ui-table-service-es";
 
 export type TracesTableReturnType = Pick<
   TraceRecordReadType,
@@ -502,6 +509,10 @@ export const getTracesTableCount = async (props: {
   limit?: number;
   page?: number;
 }) => {
+  if (useElasticsearch()) {
+    return getTracesTableCountES(props);
+  }
+
   const countRows = await getTracesTableGeneric({
     select: "count",
     tags: { kind: "count" },
@@ -524,6 +535,10 @@ export const getTracesTableMetrics = async (props: {
   page?: number;
   clickhouseConfigs?: ClickHouseClientConfigOptions | undefined;
 }): Promise<Array<Omit<TracesMetricsUiReturnType, "scores">>> => {
+  if (useElasticsearch()) {
+    return getTracesTableMetricsES(props);
+  }
+
   const countRows = await getTracesTableGeneric({
     select: "metrics",
     tags: { kind: "analytic" },
@@ -543,6 +558,10 @@ export const getTracesTable = async (p: {
   page?: number;
   clickhouseConfigs?: ClickHouseClientConfigOptions | undefined;
 }) => {
+  if (useElasticsearch()) {
+    return getTracesTableES(p);
+  }
+
   const {
     projectId,
     filter,
@@ -579,6 +598,10 @@ export const getTraceIdentifiers = async (props: {
   page?: number;
   clickhouseConfigs?: ClickHouseClientConfigOptions | undefined;
 }) => {
+  if (useElasticsearch()) {
+    return getTraceIdentifiersES(props);
+  }
+
   const {
     projectId,
     filter,

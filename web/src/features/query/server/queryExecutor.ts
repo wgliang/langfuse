@@ -4,7 +4,9 @@ import {
   type ClickhouseQueryOpts,
   type PreferredClickhouseService,
 } from "@langfuse/shared/src/server";
+import { useElasticsearch } from "@langfuse/shared/src/server/repositories/data-source";
 import { QueryBuilder } from "@/src/features/query/server/queryBuilder";
+import { executeQueryES } from "@/src/features/query/server/queryExecutor-es";
 import { type QueryType, type ViewVersion } from "@/src/features/query/types";
 import { getViewDeclaration } from "@/src/features/query/dataModel";
 import { env } from "@/src/env.mjs";
@@ -101,6 +103,11 @@ export async function executeQuery(
   version: ViewVersion = "v1",
   enableSingleLevelOptimization: boolean = false,
 ): Promise<Array<Record<string, unknown>>> {
+  // ES branch: delegate entirely to the ES executor
+  if (useElasticsearch()) {
+    return executeQueryES(projectId, query, version);
+  }
+
   const prepared = await prepareExecuteQuery({
     projectId,
     query,

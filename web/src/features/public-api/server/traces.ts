@@ -11,6 +11,7 @@ import {
   createPublicApiTracesColumnMapping,
   tracesTableUiColumnDefinitions,
   shouldSkipObservationsFinal,
+  useElasticsearch,
 } from "@langfuse/shared/src/server";
 import {
   LISTABLE_SCORE_TYPES,
@@ -25,6 +26,10 @@ import { env } from "@/src/env.mjs";
 
 import type { FilterState } from "@langfuse/shared";
 import snakeCase from "lodash/snakeCase";
+import {
+  generateTracesForPublicApiES,
+  getTracesCountForPublicApiES,
+} from "./traces-es";
 
 export type TraceQueryType = {
   page: number;
@@ -407,6 +412,10 @@ export const generateTracesForPublicApi = async ({
   advancedFilters?: FilterState;
   orderBy: OrderByState;
 }) => {
+  if (useElasticsearch()) {
+    return generateTracesForPublicApiES({ props, advancedFilters, orderBy });
+  }
+
   const requestedFields = props.fields ?? TRACE_FIELD_GROUPS;
   const includeIO = requestedFields.includes("io");
   const includeScores = requestedFields.includes("scores");
@@ -472,6 +481,10 @@ export const getTracesCountForPublicApi = async ({
   props: TraceQueryType;
   advancedFilters?: FilterState;
 }) => {
+  if (useElasticsearch()) {
+    return getTracesCountForPublicApiES({ props, advancedFilters });
+  }
+
   let filter = deriveFilters(
     props,
     filterParams,

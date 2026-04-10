@@ -19,6 +19,8 @@ import {
   toClickhouseQueryOpts,
   validateQuery,
 } from "@/src/features/query/server/queryExecutor";
+import { executeQueryES } from "@/src/features/query/server/queryExecutor-es";
+import { useElasticsearch } from "@langfuse/shared/src/server/repositories/data-source";
 
 export type SSEEvent =
   | { type: "progress"; progress: object }
@@ -131,6 +133,20 @@ export default async function handler(
   });
 
   try {
+    // ES branch: no streaming progress support, execute full query and emit rows
+    if (useElasticsearch()) {
+      const rows = await executeQueryES(projectId, query, version);
+      for (const row of rows) {
+        if (aborted) break;
+        res.write(formatSSEEvent({ type: "row", row }));
+      }
+      if (!aborted) {
+        res.write(formatSSEEvent({ type: "done" }));
+      }
+      return;
+    }
+
+    // ClickHouse branch: streaming with progress events
     const prepared = await prepareExecuteQuery({
       projectId,
       query,

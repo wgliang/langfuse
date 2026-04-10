@@ -1,4 +1,4 @@
-import { convertApiProvidedFilterToClickhouseFilter } from "@langfuse/shared/src/server";
+import { convertApiProvidedFilterToClickhouseFilter, useElasticsearch } from "@langfuse/shared/src/server";
 import {
   convertDateToClickhouseDateTime,
   queryClickhouse,
@@ -6,6 +6,10 @@ import {
   type DateTimeFilter,
   measureAndReturn,
 } from "@langfuse/shared/src/server";
+import {
+  generateDailyMetricsES,
+  getDailyMetricsCountES,
+} from "./dailyMetrics-es";
 
 type QueryType = {
   page: number;
@@ -160,6 +164,10 @@ export const generateDailyMetrics = async (props: QueryType) => {
 };
 
 export const getDailyMetricsCount = async (props: QueryType) => {
+  if (useElasticsearch()) {
+    return getDailyMetricsCountES(props);
+  }
+
   const filter = convertApiProvidedFilterToClickhouseFilter(
     props,
     filterParams,
